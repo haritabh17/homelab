@@ -27,3 +27,6 @@ __pycache__/
 
 # macOS
 .DS_Store
+
+# Allow the kubeconfig automation playbook
+!ansible/playbooks/export_kubeconfig.yml
