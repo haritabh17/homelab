@@ -16,3 +16,5 @@ service-cidr: "{{ k3s_service_cidr }}"
 write-kubeconfig-mode: "0600"
 
 agent-token-file: /etc/rancher/k3s/agent-join-secret
+
+secrets-encryption: {{ k3s_secrets_encryption | bool | to_json }}
