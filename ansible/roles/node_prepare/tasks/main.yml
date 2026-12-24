@@ -1,0 +1,56 @@
+---
+- name: Validate node requirements
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.distribution == "Ubuntu"
+      - ansible_facts.architecture in ["x86_64", "aarch64"]
+      - ansible_facts.swaptotal_mb | int == 0
+    fail_msg: "Unsupported operating system, architecture or active swap."
+
+- name: Install supporting packages
+  ansible.builtin.apt:
+    name:
+      - ca-certificates
+      - curl
+      - iptables
+      - iproute2
+      - conntrack
+      - socat
+      - kmod
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Configure persistent kernel modules
+  ansible.builtin.copy:
+    dest: /etc/modules-load.d/k3s.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      overlay
+      br_netfilter
+      vxlan
+
+- name: Load kernel modules
+  ansible.builtin.command:
+    argv:
+      - modprobe
+      - "{{ item }}"
+  loop:
+    - overlay
+    - br_netfilter
+    - vxlan
+  changed_when: false
+
+- name: Configure Kubernetes networking parameters
+  ansible.builtin.copy:
+    dest: /etc/sysctl.d/90-k3s.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      net.ipv4.ip_forward = 1
+      net.bridge.bridge-nf-call-iptables = 1
+      net.bridge.bridge-nf-call-ip6tables = 1
+  notify: Apply K3s sysctl settings

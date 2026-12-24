@@ -1,0 +1,5 @@
+---
+- name: Apply K3s sysctl settings
+  ansible.builtin.command:
+    cmd: sysctl -p /etc/sysctl.d/90-k3s.conf
+  changed_when: true
