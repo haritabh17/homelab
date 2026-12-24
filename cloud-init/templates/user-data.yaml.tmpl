@@ -21,3 +21,8 @@ packages:
   - python3
   - curl
   - openssh-server
+
+runcmd:
+  - [bash, -o, pipefail, -c, "curl -fsSL https://tailscale.com/install.sh | sh"]
+  - [systemctl, enable, --now, tailscaled]
+  - [tailscale, up, --hostname, $HOSTNAME, --auth-key, $TAILSCALE_AUTH_KEY]
