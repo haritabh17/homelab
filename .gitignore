@@ -1,0 +1,29 @@
+# Generated Cloud-Init configuration
+cloud-init/generated/
+
+# Virtual machine images
+*.iso
+*.img
+*.qcow2
+
+# Secrets and credentials
+*.pem
+*.key
+.env
+.env.*
+secrets/
+vault-password*
+*kubeconfig*
+
+# Local Ansible inventory
+inventory.local.yml
+
+# Python
+.venv/
+__pycache__/
+
+# Ansible
+*.retry
+
+# macOS
+.DS_Store
