@@ -1,0 +1,129 @@
+---
+- name: Discover worker Tailscale IPv4 address
+  ansible.builtin.command: tailscale ip -4
+  register: k3s_tailscale_ip
+  changed_when: false
+
+- name: Discover server Tailscale IPv4 address
+  ansible.builtin.command: tailscale ip -4
+  delegate_to: "{{ groups['k3s_servers'][0] }}"
+  register: k3s_server_tailscale_ip
+  changed_when: false
+
+- name: Verify server API port is reachable
+  ansible.builtin.wait_for:
+    host: "{{ k3s_server_tailscale_ip.stdout | trim }}"
+    port: 6443
+    timeout: 30
+
+- name: Retrieve dedicated agent enrollment token
+  ansible.builtin.slurp:
+    src: /var/lib/rancher/k3s/server/agent-token
+  delegate_to: "{{ groups['k3s_servers'][0] }}"
+  register: k3s_agent_token
+  no_log: true
+
+- name: Create K3s configuration directory
+  ansible.builtin.file:
+    path: /etc/rancher/k3s
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Store agent enrollment token securely
+  ansible.builtin.copy:
+    content: "{{ k3s_agent_token.content | b64decode | trim }}\n"
+    dest: /etc/rancher/k3s/agent-token
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+  diff: false
+  notify: Restart K3s agent
+
+- name: Configure K3s agent
+  ansible.builtin.template:
+    src: config.yaml.j2
+    dest: /etc/rancher/k3s/config.yaml
+    owner: root
+    group: root
+    mode: "0600"
+  notify: Restart K3s agent
+
+- name: Create systemd override directory
+  ansible.builtin.file:
+    path: /etc/systemd/system/k3s-agent.service.d
+    state: directory
+    mode: "0755"
+
+- name: Configure Tailscale startup dependency
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/k3s-agent.service.d/tailscale.conf
+    mode: "0644"
+    content: |
+      [Unit]
+      Wants=tailscaled.service
+      After=tailscaled.service
+  notify: Restart K3s agent
+
+- name: Check existing K3s binary
+  ansible.builtin.stat:
+    path: /usr/local/bin/k3s
+  register: k3s_binary
+
+- name: Check installed K3s version
+  ansible.builtin.command: /usr/local/bin/k3s --version
+  register: k3s_installed
+  changed_when: false
+  when: k3s_binary.stat.exists
+
+- name: Check existing K3s agent service
+  ansible.builtin.stat:
+    path: /etc/systemd/system/k3s-agent.service
+  register: k3s_service_unit
+
+- name: Download version-specific K3s installer
+  ansible.builtin.get_url:
+    url: "https://raw.githubusercontent.com/k3s-io/k3s/{{ k3s_version }}/install.sh"
+    dest: "/usr/local/src/k3s-install-{{ k3s_version }}.sh"
+    mode: "0755"
+
+- name: Install pinned K3s agent version
+  ansible.builtin.command:
+    argv:
+      - "/usr/local/src/k3s-install-{{ k3s_version }}.sh"
+      - agent
+  environment:
+    INSTALL_K3S_VERSION: "{{ k3s_version }}"
+    INSTALL_K3S_SKIP_START: "true"
+  when: >
+    not k3s_service_unit.stat.exists or
+    k3s_version not in (k3s_installed.stdout | default(""))
+  notify: Restart K3s agent
+
+- name: Apply pending service changes
+  ansible.builtin.meta: flush_handlers
+
+- name: Ensure K3s agent is enabled and running
+  ansible.builtin.systemd_service:
+    name: k3s-agent
+    enabled: true
+    state: started
+
+- name: Wait for Kubernetes worker readiness
+  ansible.builtin.command:
+    argv:
+      - /usr/local/bin/k3s
+      - kubectl
+      - get
+      - node
+      - "{{ inventory_hostname }}"
+      - -o
+      - 'jsonpath={.status.conditions[?(@.type=="Ready")].status}'
+  delegate_to: "{{ groups['k3s_servers'][0] }}"
+  register: k3s_worker_ready
+  until: k3s_worker_ready.rc == 0 and k3s_worker_ready.stdout == "True"
+  retries: 60
+  delay: 5
+  changed_when: false
