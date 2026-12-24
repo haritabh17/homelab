@@ -23,7 +23,7 @@ packages:
   - openssh-server
 
 runcmd:
+  - set -e
   - [bash, -o, pipefail, -c, "curl -fsSL https://tailscale.com/install.sh | sh"]
   - [systemctl, enable, --now, tailscaled]
-  - [tailscale, up, --hostname, $HOSTNAME, --auth-key, $TAILSCALE_AUTH_KEY]
-  - [tailscale, set, --ssh]
+  - [tailscale, up, --hostname, $HOSTNAME, --auth-key, $TAILSCALE_AUTH_KEY, --ssh]
