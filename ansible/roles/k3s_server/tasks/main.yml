@@ -12,6 +12,16 @@
     group: root
     mode: "0700"
 
+- name: Generate dedicated agent enrollment token
+  ansible.builtin.shell:
+    cmd: |
+      set -eu
+      umask 077
+      token=$(openssl rand -hex 32)
+      printf '%s\n' "$token" > /etc/rancher/k3s/agent-join-secret
+    creates: /etc/rancher/k3s/agent-join-secret
+  no_log: true
+
 - name: Configure K3s server
   ansible.builtin.template:
     src: config.yaml.j2
