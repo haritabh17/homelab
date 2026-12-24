@@ -1,0 +1,16 @@
+---
+node-name: "{{ inventory_hostname }}"
+node-ip: "{{ k3s_tailscale_ip.stdout | trim }}"
+advertise-address: "{{ k3s_tailscale_ip.stdout | trim }}"
+
+tls-san:
+  - "{{ k3s_tailscale_ip.stdout | trim }}"
+  - "{{ inventory_hostname }}"
+
+flannel-backend: "{{ k3s_flannel_backend }}"
+flannel-iface: "{{ k3s_flannel_iface }}"
+
+cluster-cidr: "{{ k3s_cluster_cidr }}"
+service-cidr: "{{ k3s_service_cidr }}"
+
+write-kubeconfig-mode: "0600"
