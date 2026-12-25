@@ -1,0 +1,100 @@
+---
+- name: Validate application disk configuration
+  ansible.builtin.assert:
+    that:
+      - proxmox_k3s_vmid | int > 0
+      - proxmox_application_disk_size_gib | int > 0
+      - proxmox_application_disk_slot is match('^scsi[0-9]+$')
+      - proxmox_application_disk_serial | length > 0
+    fail_msg: "Invalid application disk configuration."
+
+- name: Discover the Proxmox node name
+  ansible.builtin.command: hostname -s
+  register: proxmox_node
+  changed_when: false
+  check_mode: false
+
+- name: Retrieve target VM configuration
+  ansible.builtin.command:
+    argv:
+      - pvesh
+      - get
+      - "/nodes/{{ proxmox_node.stdout | trim }}/qemu/{{ proxmox_k3s_vmid }}/config"
+      - --output-format
+      - json
+  register: vm_config_result
+  changed_when: false
+  check_mode: false
+
+- name: Parse VM configuration
+  ansible.builtin.set_fact:
+    vm_config: "{{ vm_config_result.stdout | from_json }}"
+
+- name: Verify the target VM
+  ansible.builtin.assert:
+    that:
+      - vm_config.name == proxmox_k3s_vm_name
+    fail_msg: "VM ID does not match the expected VM name."
+
+- name: Check whether application disk already exists
+  ansible.builtin.set_fact:
+    existing_application_disk: >-
+      {{ vm_config[proxmox_application_disk_slot] | default('') }}
+
+- name: Validate existing application disk
+  ansible.builtin.assert:
+    that:
+      - existing_application_disk.split(',')[0].startswith(proxmox_storage_id + ':')
+      - ('serial=' + proxmox_application_disk_serial) in existing_application_disk.split(',')
+      - ('size=' + (proxmox_application_disk_size_gib | string) + 'G') in existing_application_disk.split(',')
+    fail_msg: "The requested disk slot is occupied by a different disk."
+  when: existing_application_disk | length > 0
+
+- name: Retrieve available storage capacity
+  ansible.builtin.command:
+    argv:
+      - pvesh
+      - get
+      - "/nodes/{{ proxmox_node.stdout | trim }}/storage/{{ proxmox_storage_id }}/status"
+      - --output-format
+      - json
+  register: storage_status_result
+  changed_when: false
+  check_mode: false
+  when: existing_application_disk | length == 0
+
+- name: Validate available storage capacity
+  ansible.builtin.assert:
+    that:
+      - (storage_status_result.stdout | from_json).active | bool
+      - >-
+        (storage_status_result.stdout | from_json).avail | int
+        >=
+        ((proxmox_application_disk_size_gib | int +
+        proxmox_storage_min_free_gib | int) * 1073741824)
+    fail_msg: "Insufficient physical storage or storage is unavailable."
+  when: existing_application_disk | length == 0
+
+- name: Report pending disk creation in check mode
+  ansible.builtin.debug:
+    msg: >-
+      Would create a {{ proxmox_application_disk_size_gib }} GiB
+      disk at {{ proxmox_application_disk_slot }}
+      on VM {{ proxmox_k3s_vmid }}.
+  when:
+    - ansible_check_mode
+    - existing_application_disk | length == 0
+
+- name: Create and attach application disk
+  ansible.builtin.command:
+    argv:
+      - qm
+      - set
+      - "{{ proxmox_k3s_vmid | string }}"
+      - --digest
+      - "{{ vm_config.digest }}"
+      - "--{{ proxmox_application_disk_slot }}"
+      - "{{ proxmox_storage_id }}:{{ proxmox_application_disk_size_gib }},format={{ proxmox_application_disk_format }},serial={{ proxmox_application_disk_serial }},backup=1"
+  when:
+    - not ansible_check_mode
+    - existing_application_disk | length == 0

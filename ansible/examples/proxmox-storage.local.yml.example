@@ -5,3 +5,6 @@
 proxmox_hdd_uuid: "YOUR-HDD-UUID"
 proxmox_k3s_vmid: null
 proxmox_k3s_vm_name: "YOUR-K3S-VM-NAME"
+
+proxmox_application_disk_slot: scsi1
+proxmox_application_disk_serial: "YOUR-DISK-SERIAL"

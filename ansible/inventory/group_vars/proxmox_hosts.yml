@@ -6,3 +6,6 @@ proxmox_storage_id: k3s-hdd
 proxmox_storage_path: "{{ proxmox_hdd_mount }}/k3s-vm-disks"
 
 proxmox_application_disk_size_gib: 200
+
+proxmox_application_disk_format: qcow2
+proxmox_storage_min_free_gib: 100

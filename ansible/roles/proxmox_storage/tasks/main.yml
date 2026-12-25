@@ -1,3 +1,6 @@
 ---
 - name: Register Proxmox application storage
   ansible.builtin.import_tasks: register_storage.yml
+
+- name: Provision Proxmox application disk
+  ansible.builtin.import_tasks: provision_disk.yml
