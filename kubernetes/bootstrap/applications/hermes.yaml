@@ -16,9 +16,18 @@ spec:
     server: https://kubernetes.default.svc
     namespace: hermes
 
+  ignoreDifferences:
+    - group: apps
+      kind: Deployment
+      name: hermes
+      namespace: hermes
+      jsonPointers:
+        - /spec/template/metadata/annotations/reloader.stakater.com~1last-reloaded-from
+
   syncPolicy:
     automated:
       prune: false
       selfHeal: true
     syncOptions:
       - CreateNamespace=true
+      - RespectIgnoreDifferences=true
