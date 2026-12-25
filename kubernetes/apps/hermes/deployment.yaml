@@ -25,14 +25,45 @@ spec:
 
       automountServiceAccountToken: false
 
+      initContainers:
+        - name: configure-hermes
+          image: nousresearch/hermes-agent:v1.1.1
+          imagePullPolicy: IfNotPresent
+
+          command:
+            - /bin/sh
+            - -ec
+
+          args:
+            - |
+              hermes config set webapp.enabled true
+              hermes config set webapp.host 127.0.0.1
+              hermes config set webapp.port 9120
+
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10000
+            runAsGroup: 10000
+            allowPrivilegeEscalation: false
+
+          env:
+            - name: HOME
+              value: /opt/data
+            - name: HERMES_HOME
+              value: /opt/data
+
+          volumeMounts:
+            - name: data
+              mountPath: /opt/data
+
       containers:
         - name: hermes
           image: nousresearch/hermes-agent:v1.1.1
           imagePullPolicy: IfNotPresent
 
           args:
-            - sleep
-            - infinity
+            - gateway
+            - run
 
           env:
             - name: HERMES_HOME
