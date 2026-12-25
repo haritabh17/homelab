@@ -1,0 +1,7 @@
+---
+# Use a persistent device identifier for your application disk.
+# Examples:
+# /dev/disk/by-id/<disk-identifier>
+# /dev/disk/by-path/<device-path>
+
+application_storage_device: "/dev/disk/by-id/REPLACE_ME"

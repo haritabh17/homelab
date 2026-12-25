@@ -1,0 +1,14 @@
+
+---
+- name: Validate application storage
+  ansible.builtin.import_tasks: preflight.yml
+
+- name: Initialize application filesystem
+  ansible.builtin.import_tasks: filesystem.yml
+
+- name: Configure persistent application storage mount
+  ansible.builtin.include_tasks: mount.yml
+  when: >-
+    (application_storage_uuid
+    | default(application_storage_disk.uuid | default('', true), true)
+    | length) > 0

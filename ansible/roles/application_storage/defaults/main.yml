@@ -1,0 +1,9 @@
+---
+application_storage_mountpoint: /srv/k3s-data
+application_storage_fstype: ext4
+application_storage_label: K3SAPPDATA
+application_storage_min_size_gib: 200
+application_storage_initial_size_gib: 200
+application_storage_reserved_percent: 1
+application_storage_allow_format: false
+application_storage_mount_options: "defaults,nofail,x-systemd.device-timeout=30s"

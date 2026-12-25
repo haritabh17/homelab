@@ -1,0 +1,75 @@
+---
+- name: Initialize blank application disk
+  when: not application_storage_disk.fstype
+  block:
+    - name: Require explicit formatting permission
+      ansible.builtin.assert:
+        that:
+          - application_storage_allow_format | bool
+          - application_storage_fstype == 'ext4'
+          - not application_storage_signatures.stdout
+          - >-
+            (application_storage_disk.size | int)
+            == (application_storage_initial_size_gib | int * 1024 ** 3)
+          - >-
+            (application_storage_disk.mountpoints
+            | default([], true)
+            | reject('none')
+            | reject('equalto', '')
+            | list
+            | length) == 0
+        fail_msg: "Disk formatting is not authorized or failed validation."
+
+    - name: Create ext4 filesystem
+      ansible.builtin.command:
+        argv:
+          - mkfs.ext4
+          - -F
+          - -L
+          - "{{ application_storage_label }}"
+          - -m
+          - "{{ application_storage_reserved_percent | string }}"
+          - "{{ application_storage_resolved.stdout }}"
+      when: not ansible_check_mode
+
+    - name: Wait for device information to settle
+      ansible.builtin.command: udevadm settle --timeout=30
+      changed_when: false
+      when: not ansible_check_mode
+
+- name: Verify application filesystem
+  when: not ansible_check_mode
+  block:
+    - name: Read filesystem metadata
+      ansible.builtin.command:
+        argv:
+          - blkid
+          - -p
+          - -o
+          - export
+          - "{{ application_storage_resolved.stdout }}"
+      register: application_storage_blkid
+      changed_when: false
+
+    - name: Validate filesystem metadata
+      ansible.builtin.assert:
+        that:
+          - "('TYPE=' ~ application_storage_fstype) in application_storage_blkid.stdout_lines"
+          - "('LABEL=' ~ application_storage_label) in application_storage_blkid.stdout_lines"
+          - >-
+            (application_storage_blkid.stdout_lines
+            | select('match', '^UUID=.+')
+            | list
+            | length) == 1
+
+    - name: Store filesystem UUID
+      ansible.builtin.set_fact:
+        application_storage_uuid: >-
+          {{ application_storage_blkid.stdout_lines
+          | select('match', '^UUID=')
+          | first
+          | regex_replace('^UUID=', '') }}
+
+    - name: Display filesystem UUID
+      ansible.builtin.debug:
+        var: application_storage_uuid

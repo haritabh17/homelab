@@ -1,0 +1,147 @@
+---
+- name: Determine filesystem UUID
+  ansible.builtin.set_fact:
+    application_storage_mount_uuid: >-
+      {{ application_storage_uuid
+      | default(application_storage_disk.uuid, true) }}
+
+- name: Inspect current mount
+  ansible.builtin.command:
+    argv:
+      - findmnt
+      - --mountpoint
+      - "{{ application_storage_mountpoint }}"
+      - --noheadings
+      - --raw
+      - --output
+      - UUID,FSTYPE
+  register: application_storage_current_mount
+  changed_when: false
+  failed_when: application_storage_current_mount.rc not in [0, 1]
+  check_mode: false
+
+- name: Reject conflicting active mounts
+  ansible.builtin.assert:
+    that:
+      - >-
+        application_storage_current_mount.rc == 1
+        or
+        application_storage_current_mount.stdout.split()
+        == [application_storage_mount_uuid, application_storage_fstype]
+    fail_msg: "A different filesystem is already mounted at the target."
+
+- name: Inspect existing fstab configuration
+  ansible.builtin.command:
+    argv:
+      - findmnt
+      - --fstab
+      - --mountpoint
+      - "{{ application_storage_mountpoint }}"
+      - --noheadings
+      - --raw
+      - --output
+      - SOURCE,FSTYPE
+  register: application_storage_fstab
+  changed_when: false
+  failed_when: application_storage_fstab.rc not in [0, 1]
+  check_mode: false
+
+- name: Reject conflicting fstab entries
+  ansible.builtin.assert:
+    that:
+      - >-
+        application_storage_fstab.rc == 1
+        or
+        application_storage_fstab.stdout.split()
+        == ['UUID=' ~ application_storage_mount_uuid, application_storage_fstype]
+    fail_msg: "A conflicting fstab entry already exists."
+
+- name: Inspect mount directory
+  ansible.builtin.stat:
+    path: "{{ application_storage_mountpoint }}"
+    follow: false
+  register: application_storage_mount_directory
+
+- name: Validate mount directory
+  ansible.builtin.assert:
+    that:
+      - >-
+        not application_storage_mount_directory.stat.exists
+        or
+        (
+          application_storage_mount_directory.stat.isdir
+          and not application_storage_mount_directory.stat.islnk
+        )
+    fail_msg: "Mountpoint must be a real directory."
+
+- name: Check unmounted directory contents
+  ansible.builtin.find:
+    paths: "{{ application_storage_mountpoint }}"
+    hidden: true
+    file_type: any
+    recurse: false
+  register: application_storage_mount_contents
+  when:
+    - application_storage_current_mount.rc == 1
+    - application_storage_mount_directory.stat.exists
+
+- name: Prevent mounting over existing data
+  ansible.builtin.assert:
+    that:
+      - application_storage_mount_contents.matched == 0
+      - application_storage_mount_contents.skipped_paths | default({}) | length == 0
+    fail_msg: "Mount directory is not empty."
+  when:
+    - application_storage_current_mount.rc == 1
+    - application_storage_mount_directory.stat.exists
+
+- name: Create mount directory
+  ansible.builtin.file:
+    path: "{{ application_storage_mountpoint }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when: application_storage_current_mount.rc == 1
+
+- name: Mount application storage persistently
+  ansible.posix.mount:
+    path: "{{ application_storage_mountpoint }}"
+    src: "UUID={{ application_storage_mount_uuid }}"
+    fstype: "{{ application_storage_fstype }}"
+    opts: "{{ application_storage_mount_options }}"
+    dump: "0"
+    passno: "2"
+    backup: true
+    state: mounted
+  register: application_storage_mount_result
+
+- name: Reload systemd configuration
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when:
+    - application_storage_mount_result.changed
+    - not ansible_check_mode
+
+- name: Verify mounted application storage
+  when: not ansible_check_mode
+  block:
+    - name: Read active mount information
+      ansible.builtin.command:
+        argv:
+          - findmnt
+          - --mountpoint
+          - "{{ application_storage_mountpoint }}"
+          - --noheadings
+          - --raw
+          - --output
+          - UUID,FSTYPE
+      register: application_storage_verified_mount
+      changed_when: false
+
+    - name: Validate mounted filesystem identity
+      ansible.builtin.assert:
+        that:
+          - >-
+            application_storage_verified_mount.stdout.split()
+            == [application_storage_mount_uuid, application_storage_fstype]

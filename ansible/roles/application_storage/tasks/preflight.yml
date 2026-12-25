@@ -1,0 +1,91 @@
+---
+- name: Validate application storage configuration
+  ansible.builtin.assert:
+    that:
+      - application_storage_device is defined
+      - application_storage_device is match('^/dev/disk/by-(id|path)/[^/]+$')
+    fail_msg: "A persistent application disk identifier is required."
+
+- name: Resolve application disk device
+  ansible.builtin.command:
+    argv:
+      - readlink
+      - -e
+      - "{{ application_storage_device }}"
+  register: application_storage_resolved
+  changed_when: false
+  check_mode: false
+
+- name: Inspect application disk
+  ansible.builtin.command:
+    argv:
+      - lsblk
+      - --json
+      - --bytes
+      - --output
+      - NAME,PATH,TYPE,SIZE,RO,FSTYPE,UUID,LABEL,MOUNTPOINTS
+      - "{{ application_storage_resolved.stdout }}"
+  register: application_storage_lsblk
+  changed_when: false
+  check_mode: false
+
+- name: Parse application disk information
+  ansible.builtin.set_fact:
+    application_storage_disk: >-
+      {{ (application_storage_lsblk.stdout | from_json).blockdevices | first }}
+
+- name: Validate disk safety
+  ansible.builtin.assert:
+    that:
+      - application_storage_disk.type == 'disk'
+      - not (application_storage_disk.ro | bool)
+      - (application_storage_disk.children | default([], true) | length) == 0
+      - (application_storage_disk.size | int) >= (application_storage_min_size_gib | int * 1024 ** 3)
+      - >-
+        (application_storage_disk.mountpoints
+        | default([], true)
+        | reject('none')
+        | reject('equalto', '')
+        | list
+        | difference([application_storage_mountpoint])
+        | length) == 0
+    fail_msg: "Application disk failed safety validation."
+
+- name: Inspect existing filesystem signatures
+  ansible.builtin.command:
+    argv:
+      - wipefs
+      - --no-act
+      - --noheadings
+      - --output
+      - TYPE
+      - "{{ application_storage_resolved.stdout }}"
+  register: application_storage_signatures
+  changed_when: false
+  check_mode: false
+
+- name: Reject unexpected filesystems
+  ansible.builtin.assert:
+    that:
+      - >-
+        (
+          not application_storage_disk.fstype
+          and not application_storage_signatures.stdout
+        )
+        or
+        (
+          application_storage_disk.fstype == application_storage_fstype
+          and application_storage_disk.label == application_storage_label
+          and (application_storage_disk.uuid | default('', true) | length) > 0
+          and (application_storage_signatures.stdout_lines | map('trim') | unique | list)
+              == [application_storage_fstype]
+        )
+    fail_msg: "Disk contains an unexpected filesystem or signature."
+
+- name: Display application storage information
+  ansible.builtin.debug:
+    msg:
+      device: "{{ application_storage_resolved.stdout }}"
+      size_gib: "{{ (application_storage_disk.size | int) / (1024 ** 3) }}"
+      filesystem: "{{ application_storage_disk.fstype | default('Unformatted', true) }}"
+      mountpoint: "{{ application_storage_mountpoint }}"
