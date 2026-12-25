@@ -30,3 +30,6 @@ __pycache__/
 
 # Allow the kubeconfig automation playbook
 !ansible/playbooks/export_kubeconfig.yml
+
+# Environment-specific Ansible inventory overrides
+ansible/inventory/host_vars/**/*.local.yml

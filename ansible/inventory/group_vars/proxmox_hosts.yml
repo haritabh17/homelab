@@ -1,0 +1,8 @@
+---
+proxmox_hdd_mount: /mnt/storage
+proxmox_hdd_fstype: ext4
+
+proxmox_storage_id: k3s-hdd
+proxmox_storage_path: "{{ proxmox_hdd_mount }}/k3s-vm-disks"
+
+proxmox_application_disk_size_gib: 200

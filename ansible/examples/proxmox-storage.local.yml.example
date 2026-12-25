@@ -1,0 +1,7 @@
+---
+# Copy this file to inventory/host_vars/pve/storage.local.yml
+# and replace the values with your environment-specific settings.
+
+proxmox_hdd_uuid: "YOUR-HDD-UUID"
+proxmox_k3s_vmid: null
+proxmox_k3s_vm_name: "YOUR-K3S-VM-NAME"
