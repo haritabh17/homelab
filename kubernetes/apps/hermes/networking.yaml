@@ -1,0 +1,61 @@
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: hermes-web
+  namespace: hermes
+spec:
+  type: ClusterIP
+  selector:
+    app: hermes
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8080
+
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: hermes-tailscale
+  namespace: hermes
+spec:
+  ingressClassName: tailscale
+
+  defaultBackend:
+    service:
+      name: hermes-web
+      port:
+        number: 80
+
+  tls:
+    - hosts:
+        - hermes
+
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: hermes-web-ingress
+  namespace: hermes
+spec:
+  podSelector:
+    matchLabels:
+      app: hermes
+
+  policyTypes:
+    - Ingress
+
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: tailscale
+          podSelector:
+            matchLabels:
+              tailscale.com/parent-resource-type: ingress
+              tailscale.com/parent-resource: hermes-tailscale
+              tailscale.com/parent-resource-ns: hermes
+      ports:
+        - protocol: TCP
+          port: 8080
