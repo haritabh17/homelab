@@ -1,0 +1,49 @@
+---
+- name: Validate application storage configuration
+  ansible.builtin.assert:
+    that:
+      - application_storage_device is defined
+      - application_storage_mountpoint is defined
+      - application_storage_fstype is defined
+
+- name: Discover application filesystem UUID
+  ansible.builtin.command:
+    argv:
+      - blkid
+      - --probe
+      - --match-tag
+      - UUID
+      - --output
+      - value
+      - "{{ application_storage_device }}"
+  register: k3s_storage_guard_uuid
+  changed_when: false
+  check_mode: false
+
+- name: Verify the correct application filesystem is mounted
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/findmnt
+      - --mountpoint
+      - "{{ application_storage_mountpoint }}"
+      - --source
+      - "UUID={{ k3s_storage_guard_uuid.stdout | trim }}"
+      - --types
+      - "{{ application_storage_fstype }}"
+      - --noheadings
+  changed_when: false
+  check_mode: false
+
+- name: Configure K3s application storage dependency
+  ansible.builtin.copy:
+    dest: "/etc/systemd/system/{{ k3s_storage_guard_service }}.service.d/application-storage.conf"
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      [Unit]
+      RequiresMountsFor={{ application_storage_mountpoint }}
+
+      [Service]
+      ExecStartPre=/usr/bin/findmnt --mountpoint "{{ application_storage_mountpoint }}" --source UUID={{ k3s_storage_guard_uuid.stdout | trim }} --types {{ application_storage_fstype }} --noheadings
+  notify: "{{ k3s_storage_guard_handler }}"

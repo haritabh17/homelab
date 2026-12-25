@@ -67,6 +67,14 @@
       After=tailscaled.service
   notify: Restart K3s agent
 
+- name: Configure application storage protection
+  ansible.builtin.include_role:
+    name: k3s_storage_guard
+  vars:
+    k3s_storage_guard_service: k3s-agent
+    k3s_storage_guard_handler: Restart K3s agent
+  when: k3s_application_storage_guard_enabled | default(false) | bool
+
 - name: Check existing K3s binary
   ansible.builtin.stat:
     path: /usr/local/bin/k3s
