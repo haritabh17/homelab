@@ -18,3 +18,7 @@ write-kubeconfig-mode: "0600"
 agent-token-file: /etc/rancher/k3s/agent-join-secret
 
 secrets-encryption: {{ k3s_secrets_encryption | bool | to_json }}
+
+{% if k3s_local_storage_path is defined %}
+default-local-storage-path: "{{ k3s_local_storage_path }}"
+{% endif %}

@@ -34,6 +34,34 @@
   changed_when: false
   check_mode: false
 
+- name: Prepare local-path storage directory
+  when: k3s_local_storage_path is defined
+  block:
+    - name: Inspect local storage directory
+      ansible.builtin.stat:
+        path: "{{ k3s_local_storage_path }}"
+        follow: false
+      register: k3s_local_storage_directory
+
+    - name: Validate local storage directory
+      ansible.builtin.assert:
+        that:
+          - >-
+            not k3s_local_storage_directory.stat.exists
+            or
+            (
+              k3s_local_storage_directory.stat.isdir
+              and not k3s_local_storage_directory.stat.islnk
+            )
+
+    - name: Create local-path storage directory
+      ansible.builtin.file:
+        path: "{{ k3s_local_storage_path }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+
 - name: Configure K3s application storage dependency
   ansible.builtin.copy:
     dest: "/etc/systemd/system/{{ k3s_storage_guard_service }}.service.d/application-storage.conf"

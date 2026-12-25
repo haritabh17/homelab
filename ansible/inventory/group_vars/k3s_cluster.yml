@@ -14,3 +14,4 @@ application_storage_mountpoint: /srv/k3s-data
 application_storage_fstype: ext4
 
 k3s_application_storage_guard_enabled: true
+k3s_local_storage_path: "{{ application_storage_mountpoint }}/local-path"
