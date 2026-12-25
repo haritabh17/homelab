@@ -1,0 +1,111 @@
+---
+- name: Validate required storage configuration
+  ansible.builtin.assert:
+    that:
+      - proxmox_hdd_uuid is defined
+      - proxmox_hdd_uuid | length > 0
+      - proxmox_hdd_mount != '/'
+      - (proxmox_storage_path | dirname) == proxmox_hdd_mount
+    fail_msg: "Missing or invalid storage configuration."
+
+- name: Check the physical disk mount
+  ansible.builtin.command:
+    argv:
+      - findmnt
+      - --noheadings
+      - --output
+      - UUID,FSTYPE
+      - --mountpoint
+      - "{{ proxmox_hdd_mount }}"
+  register: hdd_mount
+  changed_when: false
+  check_mode: false
+
+- name: Verify the expected filesystem is mounted
+  ansible.builtin.assert:
+    that:
+      - hdd_mount.stdout.split() == [proxmox_hdd_uuid, proxmox_hdd_fstype]
+    fail_msg: "Unexpected filesystem or disk UUID. Refusing to proceed."
+
+- name: Retrieve registered Proxmox storage
+  ansible.builtin.command:
+    argv:
+      - pvesh
+      - get
+      - /storage
+      - --output-format
+      - json
+  register: storage_list
+  changed_when: false
+  check_mode: false
+
+- name: Determine whether storage is already registered
+  ansible.builtin.set_fact:
+    proxmox_storage_exists: >-
+      {{ proxmox_storage_id in
+         (storage_list.stdout | from_json |
+         map(attribute='storage') | list) }}
+
+- name: Retrieve existing storage configuration
+  ansible.builtin.command:
+    argv:
+      - pvesh
+      - get
+      - "/storage/{{ proxmox_storage_id }}"
+      - --output-format
+      - json
+  register: existing_storage
+  changed_when: false
+  check_mode: false
+  when: proxmox_storage_exists
+
+- name: Validate existing storage configuration
+  ansible.builtin.assert:
+    that:
+      - (existing_storage.stdout | from_json).type == 'dir'
+      - (existing_storage.stdout | from_json).path == proxmox_storage_path
+      - (existing_storage.stdout | from_json).content == 'images'
+      - (existing_storage.stdout | from_json).is_mountpoint == proxmox_hdd_mount
+    fail_msg: "Existing storage differs from the desired configuration."
+  when: proxmox_storage_exists
+
+- name: Inspect the storage directory
+  ansible.builtin.stat:
+    path: "{{ proxmox_storage_path }}"
+    follow: false
+  register: storage_directory
+
+- name: Reject unexpected storage directories
+  ansible.builtin.assert:
+    that:
+      - not storage_directory.stat.exists or
+        (
+          proxmox_storage_exists and
+          (storage_directory.stat.isdir | default(false)) and
+          not (storage_directory.stat.islnk | default(false))
+        )
+    fail_msg: "An unexpected storage directory exists. Manual inspection required."
+
+- name: Report pending storage creation in check mode
+  ansible.builtin.debug:
+    msg: "Would register storage {{ proxmox_storage_id }} at {{ proxmox_storage_path }}"
+  when:
+    - ansible_check_mode
+    - not proxmox_storage_exists
+
+- name: Register application storage
+  ansible.builtin.command:
+    argv:
+      - pvesm
+      - add
+      - dir
+      - "{{ proxmox_storage_id }}"
+      - --path
+      - "{{ proxmox_storage_path }}"
+      - --content
+      - images
+      - --is_mountpoint
+      - "{{ proxmox_hdd_mount }}"
+  when:
+    - not proxmox_storage_exists
+    - not ansible_check_mode

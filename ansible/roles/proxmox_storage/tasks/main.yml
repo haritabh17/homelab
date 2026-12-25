@@ -1,0 +1,3 @@
+---
+- name: Register Proxmox application storage
+  ansible.builtin.import_tasks: register_storage.yml

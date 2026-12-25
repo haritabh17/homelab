@@ -1,0 +1,7 @@
+---
+- name: Provision Proxmox application storage
+  hosts: proxmox_hosts
+  gather_facts: false
+
+  roles:
+    - proxmox_storage
