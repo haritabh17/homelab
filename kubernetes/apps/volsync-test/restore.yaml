@@ -21,7 +21,7 @@ metadata:
   namespace: volsync-test
 spec:
   trigger:
-    manual: test-restore-001
+    manual: test-restore-002
   restic:
     repository: volsync-test-repository
     destinationPVC: restored-data
