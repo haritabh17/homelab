@@ -1,0 +1,45 @@
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: verify-restore
+  namespace: volsync-test
+spec:
+  backoffLimit: 0
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+
+      securityContext:
+        runAsUser: 10000
+        runAsGroup: 10000
+        fsGroup: 10000
+
+      containers:
+        - name: verify
+          image: busybox:1.38.0
+          command:
+            - /bin/sh
+            - -c
+            - |
+              set -eu
+
+              echo "Verifying restored file checksum..."
+
+              echo "eb11740fa989b9bec599ed0abd7cbdbaa100ea2797e76f52a0abf33e91e7f525  /data/marker.txt" | sha256sum -c -
+
+              echo "Restored file contents:"
+              cat /data/marker.txt
+
+              echo "Restore verification successful!"
+
+          volumeMounts:
+            - name: restored-data
+              mountPath: /data
+              readOnly: true
+
+      volumes:
+        - name: restored-data
+          persistentVolumeClaim:
+            claimName: restored-data
