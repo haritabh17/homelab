@@ -9,7 +9,7 @@ spec:
   sourcePVC: test-data
 
   trigger:
-    manual: test-backup-001
+    manual: test-backup-002
 
   restic:
     repository: volsync-test-repository
