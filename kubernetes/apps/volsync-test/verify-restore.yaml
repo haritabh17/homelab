@@ -4,6 +4,8 @@ kind: Job
 metadata:
   name: verify-restore
   namespace: volsync-test
+  annotations:
+    argocd.argoproj.io/sync-options: Force=true,Replace=true
 spec:
   backoffLimit: 0
   template:
