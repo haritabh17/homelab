@@ -24,6 +24,13 @@ spec:
       jsonPointers:
         - /spec/template/metadata/annotations/reloader.stakater.com~1last-reloaded-from
 
+    - group: volsync.backube
+      kind: ReplicationSource
+      name: hermes-backup
+      namespace: hermes
+      jsonPointers:
+        - /spec/trigger/manual
+
   syncPolicy:
     automated:
       prune: false
