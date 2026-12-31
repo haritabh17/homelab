@@ -4,7 +4,8 @@ kind: Job
 metadata:
   name: hermes-backup-export
   namespace: hermes
-  argocd.argoproj.io/sync-options: Force=true,Replace=true
+  annotations:
+    argocd.argoproj.io/sync-options: Force=true,Replace=true
 spec:
   backoffLimit: 0
   activeDeadlineSeconds: 900
@@ -33,16 +34,16 @@ spec:
               set -eu
               umask 077
 
-	      chown 10000:10000 /backup
-	      chmod 700 /backup
+              chown 10000:10000 /backup
+              chmod 700 /backup
 
-	      WORKDIR=$(mktemp -d /backup/.export.XXXXXX)
-	      trap 'rm -rf "$WORKDIR"' EXIT
+              WORKDIR=$(mktemp -d /backup/.export.XXXXXX)
+              trap 'rm -rf "$WORKDIR"' EXIT
 
-	      chown 10000:10000 "$WORKDIR"
-	      chmod 700 "$WORKDIR"
+              chown 10000:10000 "$WORKDIR"
+              chmod 700 "$WORKDIR"
 
-	      ARCHIVE="$WORKDIR/hermes.zip"
+              ARCHIVE="$WORKDIR/hermes.zip"
 
               echo "Creating Hermes backup..."
               hermes backup --output "$ARCHIVE" --keep 0
