@@ -1,0 +1,92 @@
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: hermes-backup-export
+  namespace: hermes
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 900
+
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+
+      securityContext:
+        runAsUser: 0
+        runAsGroup: 0
+
+      containers:
+        - name: backup
+          image: nousresearch/hermes-agent:v1.1.1
+
+          env:
+            - name: HERMES_HOME
+              value: /opt/data
+
+          command:
+            - /bin/sh
+            - -c
+            - |
+              set -eu
+              umask 077
+
+              WORKDIR=$(mktemp -d /backup/.export.XXXXXX)
+              trap 'rm -rf "$WORKDIR"' EXIT
+
+              ARCHIVE="$WORKDIR/hermes.zip"
+
+              echo "Creating Hermes backup..."
+              hermes backup --output "$ARCHIVE" --keep 0
+
+              echo "Validating backup archive..."
+
+              /opt/hermes/.venv/bin/python - "$ARCHIVE" <<'PY'
+              import sys
+              import zipfile
+
+              with zipfile.ZipFile(sys.argv[1]) as archive:
+                  bad = archive.testzip()
+                  if bad:
+                      raise SystemExit("Archive integrity check failed")
+
+                  names = set(archive.namelist())
+                  required = {"config.yaml", "state.db", "auth.json"}
+                  missing = required - names
+
+                  if missing:
+                      raise SystemExit(f"Missing required files: {missing}")
+
+                  print(f"Verified {len(names)} archive entries")
+                  print("Required configuration, database and authentication files present")
+              PY
+
+              chown 10000:10000 "$ARCHIVE"
+              chmod 600 "$ARCHIVE"
+
+              mv -f "$ARCHIVE" /backup/hermes.zip
+
+              chown 10000:10000 /backup
+              chmod 700 /backup
+
+              echo "Backup archive size:"
+              du -h /backup/hermes.zip
+
+              echo "Hermes backup completed successfully!"
+
+          volumeMounts:
+            - name: hermes-data
+              mountPath: /opt/data
+
+            - name: backup-staging
+              mountPath: /backup
+
+      volumes:
+        - name: hermes-data
+          persistentVolumeClaim:
+            claimName: hermes-data
+
+        - name: backup-staging
+          persistentVolumeClaim:
+            claimName: hermes-backup-staging
