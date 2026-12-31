@@ -1,0 +1,28 @@
+---
+apiVersion: volsync.backube/v1alpha1
+kind: ReplicationSource
+metadata:
+  name: test-backup
+  namespace: volsync-test
+
+spec:
+  sourcePVC: test-data
+
+  trigger:
+    manual: test-backup-001
+
+  restic:
+    repository: volsync-test-repository
+
+    copyMethod: Direct
+
+    cacheCapacity: 1Gi
+    cacheStorageClassName: local-path
+
+    moverSecurityContext:
+      runAsUser: 10000
+      runAsGroup: 10000
+      fsGroup: 10000
+
+    retain:
+      daily: 1
