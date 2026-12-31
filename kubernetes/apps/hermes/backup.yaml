@@ -25,4 +25,4 @@ spec:
     pruneIntervalDays: 7
 
     retain:
-      last: 4
+      last: "4"
