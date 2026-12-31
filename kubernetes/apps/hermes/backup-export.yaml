@@ -4,8 +4,6 @@ kind: Job
 metadata:
   name: hermes-backup-export
   namespace: hermes
-  annotations:
-    argocd.argoproj.io/sync-options: Force=true,Replace=true
 spec:
   backoffLimit: 0
   activeDeadlineSeconds: 900
