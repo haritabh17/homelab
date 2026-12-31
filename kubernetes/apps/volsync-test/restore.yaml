@@ -1,0 +1,41 @@
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: restored-data
+  namespace: volsync-test
+  annotations:
+    volumeType: local
+
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 1Gi
+
+---
+apiVersion: volsync.backube/v1alpha1
+kind: ReplicationDestination
+metadata:
+  name: test-restore
+  namespace: volsync-test
+
+spec:
+  trigger:
+    manual: test-restore-001
+
+  restic:
+    repository: volsync-test-repository
+
+    copyMethod: Direct
+    destinationPVC: restored-data
+
+    cacheCapacity: 1Gi
+    cacheStorageClassName: local-path
+
+    moverSecurityContext:
+      runAsUser: 10000
+      runAsGroup: 10000
+      fsGroup: 10000
