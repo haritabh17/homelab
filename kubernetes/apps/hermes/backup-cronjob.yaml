@@ -1,0 +1,262 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: hermes-backup-coordinator
+  namespace: hermes
+data:
+  coordinate.py: |
+    import json
+    import ssl
+    import sys
+    import time
+    import uuid
+    import urllib.request
+    from pathlib import Path
+
+    credentials = Path("/api-access")
+
+    url = (
+        "https://kubernetes.default.svc"
+        "/apis/volsync.backube/v1alpha1"
+        "/namespaces/hermes/replicationsources/hermes-backup"
+    )
+
+    context = ssl.create_default_context(
+        cafile=str(credentials / "ca.crt")
+    )
+
+    def request(method="GET", patch=None):
+        token = (credentials / "token").read_text().strip()
+
+        headers = {
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/json",
+        }
+
+        data = None
+
+        if patch is not None:
+            headers["Content-Type"] = "application/json-patch+json"
+            data = json.dumps(patch).encode()
+
+        req = urllib.request.Request(
+            url,
+            headers=headers,
+            data=data,
+            method=method,
+        )
+
+        with urllib.request.urlopen(
+            req, context=context, timeout=15
+        ) as response:
+            return json.load(response)
+
+    def wait_idle():
+        deadline = time.monotonic() + 300
+
+        while time.monotonic() < deadline:
+            source = request()
+            manual = source["spec"]["trigger"].get("manual")
+            completed = source.get("status", {}).get("lastManualSync")
+
+            if manual and manual == completed:
+                print("Previous backup completed", flush=True)
+                return manual
+
+            time.sleep(5)
+
+        raise SystemExit("Previous backup has not completed")
+
+    mode = sys.argv[1]
+    previous = wait_idle()
+
+    if mode == "preflight":
+        print("Ready to create a new archive", flush=True)
+        sys.exit(0)
+
+    if mode != "upload":
+        raise SystemExit("Unknown backup coordinator mode")
+
+    trigger = "hermes-" + uuid.uuid4().hex
+
+    request("PATCH", [
+        {
+            "op": "test",
+            "path": "/spec/trigger/manual",
+            "value": previous,
+        },
+        {
+            "op": "replace",
+            "path": "/spec/trigger/manual",
+            "value": trigger,
+        },
+    ])
+
+    print(f"Triggered VolSync backup: {trigger}", flush=True)
+
+    deadline = time.monotonic() + 900
+
+    while time.monotonic() < deadline:
+        source = request()
+        status = source.get("status", {})
+
+        if source["spec"]["trigger"].get("manual") != trigger:
+            raise SystemExit("Backup trigger changed unexpectedly")
+
+        if status.get("lastManualSync") == trigger and status.get("lastSyncTime"):
+            print(f"Backup completed: {status['lastSyncTime']}", flush=True)
+            sys.exit(0)
+
+        time.sleep(5)
+
+    raise SystemExit("Timed out waiting for VolSync backup")
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: hermes-backup-weekly
+  namespace: hermes
+spec:
+  schedule: "0 3 * * 0"
+  timeZone: Europe/Dublin
+  suspend: true
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 1800
+
+      template:
+        spec:
+          restartPolicy: Never
+          serviceAccountName: hermes-backup-trigger
+          automountServiceAccountToken: false
+
+          initContainers:
+            - name: preflight
+              image: nousresearch/hermes-agent:v1.1.1
+              securityContext:
+                runAsUser: 10000
+                runAsGroup: 10000
+              command:
+                - /opt/hermes/.venv/bin/python
+                - /workflow/coordinate.py
+                - preflight
+              volumeMounts:
+                - name: coordinator
+                  mountPath: /workflow
+                  readOnly: true
+                - name: api-access
+                  mountPath: /api-access
+                  readOnly: true
+
+            - name: export
+              image: nousresearch/hermes-agent:v1.1.1
+              securityContext:
+                runAsUser: 0
+                runAsGroup: 0
+
+              env:
+                - name: HERMES_HOME
+                  value: /opt/data
+
+              command:
+                - /bin/sh
+                - -c
+                - |
+                  set -eu
+                  umask 077
+
+                  chown 10000:10000 /backup
+                  chmod 700 /backup
+
+                  WORKDIR=$(mktemp -d /backup/.export.XXXXXX)
+                  trap 'rm -rf "$WORKDIR"' EXIT
+
+                  chown 10000:10000 "$WORKDIR"
+                  chmod 700 "$WORKDIR"
+
+                  ARCHIVE="$WORKDIR/hermes.zip"
+
+                  hermes backup --output "$ARCHIVE" --keep 0
+
+                  /opt/hermes/.venv/bin/python - "$ARCHIVE" <<'PY'
+                  import sys
+                  import zipfile
+
+                  with zipfile.ZipFile(sys.argv[1]) as archive:
+                      if archive.testzip():
+                          raise SystemExit("Archive integrity check failed")
+
+                      required = {"config.yaml", "state.db", "auth.json"}
+                      missing = required - set(archive.namelist())
+
+                      if missing:
+                          raise SystemExit(f"Missing required files: {missing}")
+
+                      print("Archive validation successful")
+                  PY
+
+                  chown 10000:10000 "$ARCHIVE"
+                  chmod 600 "$ARCHIVE"
+
+                  mv -f "$ARCHIVE" /backup/hermes.zip
+
+                  du -h /backup/hermes.zip
+                  sha256sum /backup/hermes.zip
+
+                  echo "Hermes export completed successfully"
+
+              volumeMounts:
+                - name: hermes-data
+                  mountPath: /opt/data
+                - name: backup-staging
+                  mountPath: /backup
+
+          containers:
+            - name: upload
+              image: nousresearch/hermes-agent:v1.1.1
+              securityContext:
+                runAsUser: 10000
+                runAsGroup: 10000
+              command:
+                - /opt/hermes/.venv/bin/python
+                - /workflow/coordinate.py
+                - upload
+              volumeMounts:
+                - name: coordinator
+                  mountPath: /workflow
+                  readOnly: true
+                - name: api-access
+                  mountPath: /api-access
+                  readOnly: true
+
+          volumes:
+            - name: hermes-data
+              persistentVolumeClaim:
+                claimName: hermes-data
+
+            - name: backup-staging
+              persistentVolumeClaim:
+                claimName: hermes-backup-staging
+
+            - name: coordinator
+              configMap:
+                name: hermes-backup-coordinator
+
+            - name: api-access
+              projected:
+                sources:
+                  - serviceAccountToken:
+                      path: token
+                      expirationSeconds: 3600
+                  - configMap:
+                      name: kube-root-ca.crt
+                      items:
+                        - key: ca.crt
+                          path: ca.crt
