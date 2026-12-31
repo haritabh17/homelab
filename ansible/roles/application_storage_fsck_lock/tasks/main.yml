@@ -1,0 +1,95 @@
+---
+- name: Discover application filesystem UUID
+  ansible.builtin.command:
+    argv:
+      - blkid
+      - --probe
+      - --match-tag
+      - UUID
+      - --output
+      - value
+      - "{{ application_storage_device }}"
+  register: storage_fsck_uuid
+  changed_when: false
+  check_mode: false
+
+- name: Verify correct application filesystem is mounted
+  ansible.builtin.command:
+    argv:
+      - findmnt
+      - --mountpoint
+      - "{{ application_storage_mountpoint }}"
+      - --source
+      - "UUID={{ storage_fsck_uuid.stdout | trim }}"
+      - --types
+      - "{{ application_storage_fstype }}"
+      - --noheadings
+  changed_when: false
+  check_mode: false
+
+- name: Verify udevadm lock is supported
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/udevadm
+      - lock
+      - --help
+  changed_when: false
+  check_mode: false
+
+- name: Read the standard filesystem check service
+  ansible.builtin.command:
+    argv:
+      - systemctl
+      - cat
+      - systemd-fsck@.service
+  register: storage_fsck_template
+  changed_when: false
+  check_mode: false
+
+- name: Verify the expected filesystem check command
+  ansible.builtin.assert:
+    that:
+      - >-
+        'ExecStart=/usr/lib/systemd/systemd-fsck %f'
+        in storage_fsck_template.stdout
+        or
+        'ExecStart=/lib/systemd/systemd-fsck %f'
+        in storage_fsck_template.stdout
+
+- name: Determine application disk fsck service name
+  ansible.builtin.command:
+    argv:
+      - systemd-escape
+      - --path
+      - --template=systemd-fsck@.service
+      - "/dev/disk/by-uuid/{{ storage_fsck_uuid.stdout | trim }}"
+  register: storage_fsck_unit
+  changed_when: false
+  check_mode: false
+
+- name: Create filesystem check override directory
+  ansible.builtin.file:
+    path: "/etc/systemd/system/{{ storage_fsck_unit.stdout | trim }}.d"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Protect application filesystem checks from concurrent udev probing
+  ansible.builtin.copy:
+    dest: "/etc/systemd/system/{{ storage_fsck_unit.stdout | trim }}.d/10-udev-lock.conf"
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      # Workaround for Ubuntu LP #2174478.
+      [Service]
+      ExecStart=
+      ExecStart=/usr/bin/udevadm lock --device=%f /usr/lib/systemd/systemd-fsck %f
+      SyslogIdentifier=systemd-fsck
+  register: storage_fsck_override
+
+- name: Reload systemd configuration
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: storage_fsck_override.changed
