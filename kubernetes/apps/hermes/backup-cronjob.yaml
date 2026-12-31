@@ -120,7 +120,7 @@ metadata:
 spec:
   schedule: "0 3 * * 0"
   timeZone: Europe/Dublin
-  suspend: true
+  suspend: false
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 3600
   successfulJobsHistoryLimit: 3
