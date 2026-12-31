@@ -1,0 +1,33 @@
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: snapshot-controller
+  namespace: argocd
+
+spec:
+  project: default
+
+  source:
+    repoURL: https://piraeus.io/helm-charts/
+    chart: snapshot-controller
+    targetRevision: "5.4.1"
+
+    helm:
+      valuesObject:
+        installCRDs: true
+        keepCRDs: true
+
+        controller:
+          replicaCount: 1
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kube-system
+
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true
