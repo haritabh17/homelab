@@ -119,6 +119,10 @@ spec:
             global:
               resolve_timeout: 5m
 
+            templates:
+              - '/etc/alertmanager/config/*.tmpl'
+              - '/etc/alertmanager/configmaps/alertmanager-telegram-template/*.tmpl'
+
             route:
               receiver: "null"
 
@@ -180,6 +184,7 @@ spec:
                     chat_id_file: /etc/alertmanager/secrets/telegram-alertmanager/chat-id
                     send_resolved: true
                     parse_mode: HTML
+                    message: '{{ template "homelab.telegram.message" . }}'
 
           alertmanagerSpec:
             replicas: 1
