@@ -2,5 +2,24 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "config:recommended"
-  ]
+  ],
+  "timezone": "Europe/Dublin",
+  "dependencyDashboard": true,
+  "automerge": false,
+  "separateMajorMinor": true,
+  "prConcurrentLimit": 5,
+  "prHourlyLimit": 2,
+  "labels": [
+    "dependencies"
+  ],
+  "kubernetes": {
+    "managerFilePatterns": [
+      "/^kubernetes/.*\\.ya?ml$/"
+    ]
+  },
+  "argocd": {
+    "managerFilePatterns": [
+      "/^kubernetes/bootstrap/applications/.*\\.ya?ml$/"
+    ]
+  }
 }
