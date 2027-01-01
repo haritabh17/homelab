@@ -139,7 +139,7 @@ spec:
 
           initContainers:
             - name: preflight
-              image: nousresearch/hermes-agent:v1.1.1
+              image: nousresearch/hermes-agent:v1.1.2
               securityContext:
                 runAsUser: 10000
                 runAsGroup: 10000
@@ -156,7 +156,7 @@ spec:
                   readOnly: true
 
             - name: export
-              image: nousresearch/hermes-agent:v1.1.1
+              image: nousresearch/hermes-agent:v1.1.2
               securityContext:
                 runAsUser: 0
                 runAsGroup: 0
@@ -220,7 +220,7 @@ spec:
 
           containers:
             - name: upload
-              image: nousresearch/hermes-agent:v1.1.1
+              image: nousresearch/hermes-agent:v1.1.2
               securityContext:
                 runAsUser: 10000
                 runAsGroup: 10000
