@@ -1,0 +1,56 @@
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: node-storage-availability
+  namespace: monitoring
+  labels:
+    release: monitoring-stack
+
+spec:
+  groups:
+    - name: homelab.infrastructure.storage.availability
+      rules:
+        - alert: HomelabApplicationDiskUnavailable
+          expr: |
+            (
+              max by (instance, node) (
+                label_replace(
+                  node_uname_info{job="node-exporter"},
+                  "node", "$1", "nodename", "(.+)"
+                )
+              )
+              and on (instance)
+              (
+                up{job="node-exporter"} == 1
+              )
+            )
+            unless on (instance)
+            (
+              (
+                node_filesystem_size_bytes{
+                  job="node-exporter",
+                  mountpoint="/srv/k3s-data"
+                } > 0
+              )
+              and on (instance, device, mountpoint)
+              (
+                node_filesystem_readonly{
+                  job="node-exporter",
+                  mountpoint="/srv/k3s-data"
+                } == 0
+              )
+            )
+
+          for: 2m
+
+          labels:
+            severity: critical
+            service: storage
+
+          annotations:
+            summary: "Application storage unavailable on {{ $labels.node }}"
+            description: "/srv/k3s-data is missing, read-only or its filesystem statistics are unavailable."
+            action: "Check the attached application disk, filesystem mount and systemd storage service."
+            resolved_summary: "Application storage alert cleared on {{ $labels.node }}"
+            dashboard_url: "https://grafana.tailfdf09f.ts.net"
