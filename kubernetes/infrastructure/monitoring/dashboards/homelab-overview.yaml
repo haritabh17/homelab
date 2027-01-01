@@ -16,6 +16,35 @@ data:
       "schemaVersion": 39,
       "editable": false,
       "refresh": "30s",
+      "links": [
+        {
+          "type": "link",
+          "title": "Argo CD",
+          "url": "https://argocd.tailfdf09f.ts.net",
+          "tooltip": "Manage homelab applications",
+          "targetBlank": true,
+          "keepTime": false,
+          "includeVars": false
+        },
+        {
+          "type": "link",
+          "title": "Hermes",
+          "url": "https://hermes.tailfdf09f.ts.net",
+          "tooltip": "Open Hermes",
+          "targetBlank": true,
+          "keepTime": false,
+          "includeVars": false
+        },
+        {
+          "type": "dashboards",
+          "title": "Detailed dashboards",
+          "tags": [],
+          "asDropdown": true,
+          "keepTime": true,
+          "includeVars": false,
+          "targetBlank": false
+        }
+      ],
       "time": {
         "from": "now-6h",
         "to": "now"
