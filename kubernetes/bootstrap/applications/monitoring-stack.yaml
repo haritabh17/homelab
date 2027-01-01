@@ -1,0 +1,162 @@
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: monitoring-stack
+  namespace: argocd
+
+spec:
+  project: default
+
+  source:
+    repoURL: https://prometheus-community.github.io/helm-charts
+    chart: kube-prometheus-stack
+    targetRevision: "97.3.1"
+
+    helm:
+      valuesObject:
+        crds:
+          enabled: true
+
+        # K3s-specific adjustments
+        kubeEtcd:
+          enabled: false
+
+        kubeControllerManager:
+          enabled: false
+
+        kubeScheduler:
+          enabled: false
+
+        kubeProxy:
+          enabled: false
+
+        defaultRules:
+          create: true
+          rules:
+            etcd: false
+            kubeControllerManager: false
+            kubeSchedulerAlerting: false
+            kubeSchedulerRecording: false
+            kubeProxy: false
+
+        prometheus:
+          enabled: true
+
+          prometheusSpec:
+            replicas: 1
+
+            nodeSelector:
+              kubernetes.io/hostname: k3s-server
+
+            retention: 14d
+            retentionSize: 7GB
+
+            scrapeInterval: 30s
+            evaluationInterval: 30s
+
+            resources:
+              requests:
+                cpu: 250m
+                memory: 1Gi
+              limits:
+                memory: 3Gi
+
+            storageSpec:
+              volumeClaimTemplate:
+                spec:
+                  storageClassName: local-path-retain
+                  accessModes:
+                    - ReadWriteOnce
+                  resources:
+                    requests:
+                      storage: 10Gi
+
+        grafana:
+          enabled: true
+          defaultDashboardsEnabled: true
+
+          nodeSelector:
+            kubernetes.io/hostname: k3s-server
+
+          admin:
+            existingSecret: grafana-admin
+            userKey: admin-user
+            passwordKey: admin-password
+
+          persistence:
+            enabled: false
+
+          ingress:
+            enabled: false
+
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 768Mi
+
+        alertmanager:
+          enabled: true
+
+          alertmanagerSpec:
+            replicas: 1
+
+            nodeSelector:
+              kubernetes.io/hostname: k3s-server
+
+            resources:
+              requests:
+                cpu: 50m
+                memory: 128Mi
+              limits:
+                memory: 256Mi
+
+        prometheusOperator:
+          nodeSelector:
+            kubernetes.io/hostname: k3s-server
+
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 256Mi
+
+        kubeStateMetrics:
+          enabled: true
+
+        kube-state-metrics:
+          nodeSelector:
+            kubernetes.io/hostname: k3s-server
+
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 256Mi
+
+        nodeExporter:
+          enabled: true
+
+        prometheus-node-exporter:
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 128Mi
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
