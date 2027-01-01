@@ -1,0 +1,410 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-homelab-overview
+  namespace: monitoring
+  labels:
+    grafana_dashboard: "1"
+data:
+  homelab-overview.json: |
+    {
+      "uid": "homelab-overview",
+      "title": "Homelab Overview",
+      "tags": ["homelab"],
+      "timezone": "Europe/Dublin",
+      "schemaVersion": 39,
+      "editable": false,
+      "refresh": "30s",
+      "time": {
+        "from": "now-6h",
+        "to": "now"
+      },
+      "panels": [
+        {
+          "id": 1,
+          "type": "stat",
+          "title": "Nodes",
+          "gridPos": {"x": 0, "y": 0, "w": 6, "h": 4},
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum(max by(node)(kube_node_status_condition{condition=\"Ready\",status=\"true\"}))",
+              "instant": true,
+              "range": false,
+              "legendFormat": "Ready"
+            },
+            {
+              "refId": "B",
+              "expr": "count(max by(node)(kube_node_status_condition{condition=\"Ready\",status=\"true\"}))",
+              "instant": true,
+              "range": false,
+              "legendFormat": "Registered"
+            }
+          ],
+          "options": {
+            "graphMode": "none",
+            "colorMode": "none",
+            "orientation": "horizontal",
+            "textMode": "value_and_name",
+            "reduceOptions": {"calcs": ["lastNotNull"]}
+          }
+        },
+        {
+          "id": 2,
+          "type": "stat",
+          "title": "Cluster CPU",
+          "gridPos": {"x": 6, "y": 0, "w": 6, "h": 4},
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "100 * (1 - avg(rate(node_cpu_seconds_total{job=\"node-exporter\",mode=\"idle\"}[5m])))",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percent",
+              "decimals": 1,
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {"color": "green", "value": null},
+                  {"color": "orange", "value": 80},
+                  {"color": "red", "value": 90}
+                ]
+              }
+            }
+          },
+          "options": {
+            "graphMode": "none",
+            "colorMode": "value",
+            "reduceOptions": {"calcs": ["lastNotNull"]}
+          }
+        },
+        {
+          "id": 3,
+          "type": "stat",
+          "title": "Cluster Memory",
+          "gridPos": {"x": 12, "y": 0, "w": 6, "h": 4},
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "100 * (1 - sum(node_memory_MemAvailable_bytes{job=\"node-exporter\"}) / sum(node_memory_MemTotal_bytes{job=\"node-exporter\"}))",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percent",
+              "decimals": 1,
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {"color": "green", "value": null},
+                  {"color": "orange", "value": 80},
+                  {"color": "red", "value": 90}
+                ]
+              }
+            }
+          },
+          "options": {
+            "graphMode": "none",
+            "colorMode": "value",
+            "reduceOptions": {"calcs": ["lastNotNull"]}
+          }
+        },
+        {
+          "id": 4,
+          "type": "stat",
+          "title": "Active Alerts",
+          "gridPos": {"x": 18, "y": 0, "w": 6, "h": 4},
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum(ALERTS{alertstate=\"firing\",severity=~\"warning|critical\",alertname!~\"Watchdog|InfoInhibitor\"}) or vector(0)",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "decimals": 0,
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {"color": "green", "value": null},
+                  {"color": "red", "value": 1}
+                ]
+              }
+            }
+          },
+          "options": {
+            "graphMode": "none",
+            "colorMode": "value",
+            "reduceOptions": {"calcs": ["lastNotNull"]}
+          }
+        },
+        {
+          "id": 5,
+          "type": "table",
+          "title": "Node Health",
+          "gridPos": {"x": 0, "y": 4, "w": 9, "h": 6},
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "max by(node)(kube_node_status_condition{condition=\"Ready\",status=\"true\"})",
+              "format": "table",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "transformations": [
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {"Time": true},
+                "indexByName": {"node": 0, "Value": 1},
+                "renameByName": {"node": "Node", "Value": "Status"}
+              }
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {},
+            "overrides": [
+              {
+                "matcher": {"id": "byName", "options": "Status"},
+                "properties": [
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "type": "value",
+                        "options": {
+                          "0": {"text": "Not Ready", "color": "red"},
+                          "1": {"text": "Ready", "color": "green"}
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {"type": "color-text"}
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {"showHeader": true, "cellHeight": "sm"}
+        },
+        {
+          "id": 6,
+          "type": "bargauge",
+          "title": "Storage Utilization",
+          "gridPos": {"x": 9, "y": 4, "w": 15, "h": 6},
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "homelab:node_filesystem_used_percent",
+              "legendFormat": "{{node}} · {{mountpoint}}",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percent",
+              "decimals": 1,
+              "min": 0,
+              "max": 100,
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {"color": "green", "value": null},
+                  {"color": "orange", "value": 80},
+                  {"color": "red", "value": 90}
+                ]
+              }
+            }
+          },
+          "options": {
+            "orientation": "horizontal",
+            "displayMode": "basic",
+            "showUnfilled": true,
+            "reduceOptions": {"calcs": ["lastNotNull"]}
+          }
+        },
+        {
+          "id": 7,
+          "type": "table",
+          "title": "Applications",
+          "gridPos": {"x": 0, "y": 10, "w": 8, "h": 7},
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "((max by(namespace,deployment)(kube_deployment_status_replicas_available) >= bool max by(namespace,deployment)(kube_deployment_spec_replicas)) * (max by(namespace,deployment)(kube_deployment_spec_replicas) > bool 0) + 2 * (max by(namespace,deployment)(kube_deployment_spec_replicas) == bool 0)) and on(namespace,deployment) (kube_deployment_spec_replicas{namespace!~\"kube-system|kube-public|kube-node-lease|monitoring|argocd|tailscale|sops|reloader|volsync-system\"} or kube_deployment_spec_replicas{namespace=\"argocd\",deployment=\"argocd-server\"})",
+              "format": "table",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "transformations": [
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {"Time": true, "namespace": true},
+                "indexByName": {"deployment": 0, "Value": 1},
+                "renameByName": {
+                  "deployment": "Application",
+                  "Value": "Status"
+                }
+              }
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {},
+            "overrides": [
+              {
+                "matcher": {"id": "byName", "options": "Status"},
+                "properties": [
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "type": "value",
+                        "options": {
+                          "0": {"text": "Not Ready", "color": "red"},
+                          "1": {"text": "Ready", "color": "green"},
+                          "2": {"text": "Scaled Down", "color": "orange"}
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {"type": "color-text"}
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {"showHeader": true, "cellHeight": "sm"}
+        },
+        {
+          "id": 8,
+          "type": "table",
+          "title": "Scheduled Backups",
+          "gridPos": {"x": 8, "y": 10, "w": 10, "h": 7},
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "1000 * (max by(namespace,cronjob)(kube_cronjob_status_last_successful_time{cronjob=~\".*-backup(-.*)?\"}) or (0 * max by(namespace,cronjob)(kube_cronjob_created{cronjob=~\".*-backup(-.*)?\"})))",
+              "format": "table",
+              "instant": true,
+              "range": false
+            },
+            {
+              "refId": "B",
+              "expr": "1000 * max by(namespace,cronjob)(kube_cronjob_next_schedule_time{cronjob=~\".*-backup(-.*)?\"})",
+              "format": "table",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "transformations": [
+            {"id": "merge", "options": {}},
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {"Time": true, "namespace": true},
+                "indexByName": {
+                  "cronjob": 0,
+                  "Value #A": 1,
+                  "Value #B": 2
+                },
+                "renameByName": {
+                  "cronjob": "Backup",
+                  "Value #A": "Last Success",
+                  "Value #B": "Next Run"
+                }
+              }
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {},
+            "overrides": [
+              {
+                "matcher": {"id": "byName", "options": "Last Success"},
+                "properties": [
+                  {"id": "unit", "value": "time:DD MMM HH:mm"},
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "type": "value",
+                        "options": {
+                          "0": {"text": "Not yet run", "color": "orange"}
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {"id": "byName", "options": "Next Run"},
+                "properties": [
+                  {"id": "unit", "value": "time:DD MMM HH:mm"}
+                ]
+              }
+            ]
+          },
+          "options": {"showHeader": true, "cellHeight": "sm"}
+        },
+        {
+          "id": 9,
+          "type": "table",
+          "title": "Firing Alerts",
+          "gridPos": {"x": 18, "y": 10, "w": 6, "h": 7},
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "max by(alertname,severity,node,namespace,service,mountpoint)(ALERTS{alertstate=\"firing\",severity=~\"warning|critical\",alertname!~\"Watchdog|InfoInhibitor\"}) or (label_replace(vector(0),\"alertname\",\"No actionable alerts\",\"__name__\",\".*\") unless on() ALERTS{alertstate=\"firing\",severity=~\"warning|critical\",alertname!~\"Watchdog|InfoInhibitor\"})",
+              "format": "table",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "transformations": [
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "Time": true,
+                  "Value": true,
+                  "node": true,
+                  "namespace": true,
+                  "service": true,
+                  "mountpoint": true
+                },
+                "renameByName": {
+                  "alertname": "Alert",
+                  "severity": "Severity"
+                }
+              }
+            }
+          ],
+          "options": {"showHeader": true, "cellHeight": "sm"}
+        }
+      ]
+    }
