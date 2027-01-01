@@ -9,7 +9,7 @@ metadata:
     configmap.reloader.stakater.com/reload: "hermes-web-proxy"
 
 spec:
-  replicas: 0
+  replicas: 1
 
   strategy:
     type: Recreate
