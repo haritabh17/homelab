@@ -1,0 +1,39 @@
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: hermes-availability
+  namespace: monitoring
+  labels:
+    release: monitoring-stack
+
+spec:
+  groups:
+    - name: homelab.hermes.availability
+      rules:
+        - alert: HermesUnavailable
+          expr: |
+            max by (namespace, deployment) (
+              kube_deployment_status_replicas_available{
+                namespace="hermes",
+                deployment="hermes"
+              }
+            ) < 1
+            or
+            absent(
+              kube_deployment_status_replicas_available{
+                namespace="hermes",
+                deployment="hermes"
+              }
+            )
+
+          for: 2m
+
+          labels:
+            severity: critical
+            namespace: hermes
+            service: hermes
+
+          annotations:
+            summary: "Hermes is unavailable"
+            description: "Hermes has reported no available replicas, or its deployment metrics are missing, for at least 2 minutes. Check the deployment and metrics collection."
