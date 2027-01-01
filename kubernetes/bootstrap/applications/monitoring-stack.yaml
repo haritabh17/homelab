@@ -33,12 +33,17 @@ spec:
 
         defaultRules:
           create: true
+
           rules:
             etcd: false
             kubeControllerManager: false
             kubeSchedulerAlerting: false
             kubeSchedulerRecording: false
             kubeProxy: false
+
+          disabled:
+            KubeNodeNotReady: true
+            KubeNodeUnreachable: true
 
         prometheus:
           enabled: true

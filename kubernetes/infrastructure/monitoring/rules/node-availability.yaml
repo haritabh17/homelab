@@ -1,0 +1,35 @@
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: node-availability
+  namespace: monitoring
+  labels:
+    release: monitoring-stack
+
+spec:
+  groups:
+    - name: homelab.infrastructure.availability
+      rules:
+        - alert: HomelabNodeNotReady
+          expr: |
+            max by (node) (
+              kube_node_status_condition{
+                job="kube-state-metrics",
+                condition="Ready",
+                status="true"
+              }
+            ) == 0
+
+          for: 3m
+
+          labels:
+            severity: critical
+            service: kubernetes
+
+          annotations:
+            summary: "Node {{ $labels.node }} is unavailable"
+            description: "The Kubernetes node has been in a non-Ready state for at least 3 minutes."
+            action: "Check host and VM availability, Tailscale connectivity and the K3s service."
+            resolved_summary: "Node {{ $labels.node }} is Ready again"
+            dashboard_url: "https://grafana.tailfdf09f.ts.net"
