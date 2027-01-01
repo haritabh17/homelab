@@ -84,6 +84,20 @@ spec:
             userKey: admin-user
             passwordKey: admin-password
 
+          grafana.ini:
+            server:
+              domain: grafana.tailfdf09f.ts.net
+              root_url: https://grafana.tailfdf09f.ts.net/
+
+            security:
+              cookie_secure: true
+
+            auth.anonymous:
+              enabled: false
+
+            users:
+              allow_sign_up: false
+
           persistence:
             enabled: false
 
