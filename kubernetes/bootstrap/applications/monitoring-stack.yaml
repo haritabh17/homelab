@@ -190,6 +190,9 @@ spec:
             secrets:
               - telegram-alertmanager
 
+            configMaps:
+              - alertmanager-telegram-template
+
             resources:
               requests:
                 cpu: 50m
