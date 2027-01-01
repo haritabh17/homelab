@@ -31,7 +31,7 @@ spec:
 
       initContainers:
         - name: configure-hermes
-          image: nousresearch/hermes-agent:v1.1.1
+          image: nousresearch/hermes-agent:v1.1.2
           imagePullPolicy: IfNotPresent
 
           command:
@@ -63,7 +63,7 @@ spec:
 
       containers:
         - name: hermes
-          image: nousresearch/hermes-agent:v1.1.1
+          image: nousresearch/hermes-agent:v1.1.2
           imagePullPolicy: IfNotPresent
 
           args:
