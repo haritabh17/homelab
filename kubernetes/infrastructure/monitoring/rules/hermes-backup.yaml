@@ -1,0 +1,128 @@
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: hermes-backup
+  namespace: monitoring
+  labels:
+    release: monitoring-stack
+
+spec:
+  groups:
+    - name: homelab.hermes.backup
+      rules:
+        - alert: HermesBackupFailed
+          expr: |
+            max by (namespace) (
+              kube_job_created{namespace="hermes"}
+              and on (namespace, job_name)
+              (
+                kube_job_failed{
+                  namespace="hermes",
+                  condition="true"
+                } == 1
+              )
+              and on (namespace, job_name)
+              (
+                kube_job_owner{
+                  namespace="hermes",
+                  owner_kind="CronJob",
+                  owner_name="hermes-backup-weekly"
+                } == 1
+              )
+            )
+            >
+            (
+              max by (namespace) (
+                kube_cronjob_status_last_successful_time{
+                  namespace="hermes",
+                  cronjob="hermes-backup-weekly"
+                }
+              )
+              or
+              (
+                0 * max by (namespace) (
+                  kube_cronjob_created{
+                    namespace="hermes",
+                    cronjob="hermes-backup-weekly"
+                  }
+                )
+              )
+            )
+
+          for: 1m
+
+          labels:
+            severity: critical
+            namespace: hermes
+            service: hermes
+
+          annotations:
+            summary: "Hermes backup failed"
+            description: "A scheduled Hermes backup job has failed without a subsequent successful backup."
+            action: "Inspect the backup job logs, VolSync status and Backblaze B2 connectivity."
+            resolved_summary: "Hermes backup failure condition cleared"
+            dashboard_url: "https://argocd.tailfdf09f.ts.net/applications/argocd/hermes"
+
+        - alert: HermesBackupOverdue
+          expr: |
+            (
+              time() - max by (namespace) (
+                kube_cronjob_next_schedule_time{
+                  namespace="hermes",
+                  cronjob="hermes-backup-weekly"
+                }
+              ) > 7200
+            )
+            or
+            (
+              (
+                time() - max by (namespace) (
+                  kube_cronjob_status_last_schedule_time{
+                    namespace="hermes",
+                    cronjob="hermes-backup-weekly"
+                  }
+                ) > 7200
+              )
+              and on (namespace)
+              (
+                max by (namespace) (
+                  kube_cronjob_status_last_schedule_time{
+                    namespace="hermes",
+                    cronjob="hermes-backup-weekly"
+                  }
+                )
+                >
+                (
+                  max by (namespace) (
+                    kube_cronjob_status_last_successful_time{
+                      namespace="hermes",
+                      cronjob="hermes-backup-weekly"
+                    }
+                  )
+                  or
+                  (
+                    0 * max by (namespace) (
+                      kube_cronjob_created{
+                        namespace="hermes",
+                        cronjob="hermes-backup-weekly"
+                      }
+                    )
+                  )
+                )
+              )
+            )
+
+          for: 5m
+
+          labels:
+            severity: warning
+            namespace: hermes
+            service: hermes
+
+          annotations:
+            summary: "Hermes backup is overdue"
+            description: "A scheduled Hermes backup has not started or completed successfully within the two-hour grace period."
+            action: "Check the backup CronJob, job logs and VolSync replication status."
+            resolved_summary: "Hermes backup is no longer reported overdue"
+            dashboard_url: "https://argocd.tailfdf09f.ts.net/applications/argocd/hermes"
