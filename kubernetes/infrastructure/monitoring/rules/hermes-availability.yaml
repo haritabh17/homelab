@@ -36,4 +36,7 @@ spec:
 
           annotations:
             summary: "Hermes is unavailable"
-            description: "Hermes has reported no available replicas, or its deployment metrics are missing, for at least 2 minutes. Check the deployment and metrics collection."
+            description: "No available replicas or deployment metrics missing for at least 2 minutes."
+            action: "Check deployment and pod health in Argo CD. If healthy, check metrics collection in Grafana."
+            resolved_summary: "Hermes deployment is available again"
+            dashboard_url: "https://argocd.tailfdf09f.ts.net/applications/argocd/hermes"
