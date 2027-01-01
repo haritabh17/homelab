@@ -1,0 +1,66 @@
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: node-storage
+  namespace: monitoring
+  labels:
+    release: monitoring-stack
+
+spec:
+  groups:
+    - name: homelab.infrastructure.storage
+      rules:
+        - record: homelab:node_filesystem_used_percent
+          expr: |
+            max by (instance, device, mountpoint) (
+              100 * (
+                1 -
+                node_filesystem_avail_bytes{
+                  job="node-exporter",
+                  mountpoint=~"/|/srv/k3s-data"
+                }
+                /
+                node_filesystem_size_bytes{
+                  job="node-exporter",
+                  mountpoint=~"/|/srv/k3s-data"
+                }
+              )
+            )
+            * on (instance) group_left (node)
+            max by (instance, node) (
+              label_replace(
+                node_uname_info{job="node-exporter"},
+                "node", "$1", "nodename", "(.+)"
+              )
+            )
+
+        - alert: HomelabDiskCapacityWarning
+          expr: homelab:node_filesystem_used_percent >= 80
+          for: 15m
+
+          labels:
+            severity: warning
+            service: storage
+
+          annotations:
+            summary: "Disk space running low on {{ $labels.node }}"
+            description: '{{ $labels.mountpoint }} is {{ printf "%.1f" $value }}% utilized.'
+            action: "Review disk usage and plan cleanup or storage expansion."
+            resolved_summary: "Disk capacity warning cleared on {{ $labels.node }} ({{ $labels.mountpoint }})"
+            dashboard_url: "https://grafana.tailfdf09f.ts.net"
+
+        - alert: HomelabDiskCapacityCritical
+          expr: homelab:node_filesystem_used_percent >= 90
+          for: 5m
+
+          labels:
+            severity: critical
+            service: storage
+
+          annotations:
+            summary: "Critical disk usage on {{ $labels.node }}"
+            description: '{{ $labels.mountpoint }} is {{ printf "%.1f" $value }}% utilized.'
+            action: "Investigate storage usage immediately and safely free space or expand the disk."
+            resolved_summary: "Critical disk capacity condition cleared on {{ $labels.node }} ({{ $labels.mountpoint }})"
+            dashboard_url: "https://grafana.tailfdf09f.ts.net"
